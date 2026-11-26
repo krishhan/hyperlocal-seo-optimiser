@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+.glass {
+  background-color: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.glass-hover:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  transition-property: color, background-color, border-color;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  transition-duration: 200ms;
+}
+
+.gradient-brand {
+  background: linear-gradient(135deg, #6366f1 0%, #3b82f6 100%);
+}
+
+.text-gradient {
+  background: linear-gradient(to right, #818cf8, #c084fc, #60a5fa);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Leaflet map styling */
+.leaflet-container {
+  background: #0f172a !important;
+  font-family: inherit;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #0f172a; }
+::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #475569; }
