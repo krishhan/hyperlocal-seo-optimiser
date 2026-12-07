@@ -29,9 +29,6 @@ export const metadata: Metadata = {
   authors: [{ name: 'Hyperlocal SEO Optimiser' }],
   creator: 'Hyperlocal SEO Optimiser',
   publisher: 'Hyperlocal SEO Optimiser',
-  alternates: {
-    canonical: '/',
-  },
   openGraph: {
     type: 'website',
     locale: 'en_US',
