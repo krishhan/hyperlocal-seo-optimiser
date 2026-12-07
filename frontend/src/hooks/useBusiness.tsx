@@ -20,18 +20,25 @@ export function BusinessProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(false)
 
   const refresh = async () => {
-    if (!user) return
+    if (!user) {
+      setBusinesses([])
+      setActiveBusinessState(null)
+      return
+    }
     setLoading(true)
     try {
       const list = await businessApi.list()
       setBusinesses(list)
-      if (list.length > 0 && !activeBusiness) {
+      if (list.length === 0) {
+        setActiveBusinessState(null)
+        localStorage.removeItem('hso_active_business')
+      } else {
+        const currentMatch = activeBusiness ? list.find((b: any) => b.id === activeBusiness.id) : null
         const savedId = localStorage.getItem('hso_active_business')
-        const found = savedId ? list.find((b: any) => b.id === parseInt(savedId)) : null
-        setActiveBusinessState(found || list[0])
-      } else if (activeBusiness) {
-        const updated = list.find((b: any) => b.id === activeBusiness.id)
-        if (updated) setActiveBusinessState(updated)
+        const savedMatch = savedId ? list.find((b: any) => b.id === parseInt(savedId)) : null
+        const next = currentMatch || savedMatch || list[0]
+        setActiveBusinessState(next)
+        localStorage.setItem('hso_active_business', String(next.id))
       }
     } catch {}
     setLoading(false)

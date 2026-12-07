@@ -50,6 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     localStorage.removeItem('hso_token')
+    localStorage.removeItem('hso_active_business')
     setToken(null)
     setUser(null)
   }

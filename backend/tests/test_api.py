@@ -187,3 +187,14 @@ def test_full_demo_workflow_all_modules():
     assert pdf_res.status_code == 200
     assert pdf_res.headers["content-type"] == "application/pdf"
     assert len(pdf_res.content) > 1000
+
+
+def test_cors_custom_domain_and_vercel():
+    for origin in [
+        "https://www.hyperlocaloptimiser.website",
+        "https://hyperlocaloptimiser.website",
+        "https://hyperlocal-seo-optimiser.vercel.app",
+    ]:
+        res = client.get("/api/v1/demo/health", headers={"Origin": origin})
+        assert res.status_code == 200
+        assert res.headers.get("access-control-allow-origin") == origin

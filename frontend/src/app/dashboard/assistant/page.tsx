@@ -111,7 +111,18 @@ export default function AIAssistantPage() {
   }
 
   if (!activeBusiness) {
-    return <div className="p-8 text-center text-slate-400">Please select a business.</div>
+    return (
+      <div className="p-8 flex items-center justify-center min-h-[60vh]">
+        <div className="text-center glass rounded-2xl p-8 max-w-md border border-slate-800">
+          <Bot className="w-10 h-10 text-indigo-400 mx-auto mb-3" />
+          <h2 className="text-lg font-bold text-white mb-1">No business selected</h2>
+          <p className="text-slate-400 text-xs mb-4">Add your business profile in Settings before chatting with the AI SEO Assistant.</p>
+          <a href="/dashboard/settings" className="inline-block gradient-brand text-white px-5 py-2.5 rounded-xl text-xs font-semibold hover:opacity-90">
+            Go to Settings
+          </a>
+        </div>
+      </div>
+    )
   }
 
   return (
