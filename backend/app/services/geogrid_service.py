@@ -1,10 +1,38 @@
 import hashlib
 import math
 from abc import ABC, abstractmethod
-from typing import List, Tuple
+from typing import List, Optional, Tuple
+import httpx
 from sqlalchemy.orm import Session
 
 from app.models.models import Business, GeoGridPoint, RankingHistory
+
+
+def geocode_location(city: str, address: str = "", state: str = "") -> Optional[Tuple[float, float]]:
+    """Best-effort OpenStreetMap Nominatim geocoding for business city/address."""
+    parts = [p.strip() for p in [address, city, state] if p and p.strip()]
+    queries = []
+    if parts:
+        queries.append(", ".join(parts))
+    if city and city.strip():
+        queries.append(", ".join([p.strip() for p in [city, state] if p and p.strip()]))
+
+    headers = {"User-Agent": "HyperlocalSEOOptimiser/1.0 (+https://www.hyperlocaloptimiser.website)"}
+    for query in queries:
+        try:
+            resp = httpx.get(
+                "https://nominatim.openstreetmap.org/search",
+                params={"q": query, "format": "json", "limit": 1},
+                headers=headers,
+                timeout=2.5,
+            )
+            if resp.status_code == 200:
+                results = resp.json()
+                if results:
+                    return round(float(results[0]["lat"]), 6), round(float(results[0]["lon"]), 6)
+        except Exception:
+            continue
+    return None
 
 
 class RankProvider(ABC):

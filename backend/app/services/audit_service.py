@@ -27,69 +27,84 @@ def fetch_and_parse_html(url: str) -> Tuple[str, Dict[str, Any]]:
         target = f"https://{target}"
 
     headers = {
-        "User-Agent": "Mozilla/5.0 (compatible; HyperlocalSEOOptimiserBot/1.0; +https://hyperlocalseo.local)"
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+            "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        ),
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
     }
     try:
-        with httpx.Client(timeout=8.0, follow_redirects=True, headers=headers) as client:
-            resp = client.get(target)
-            if resp.status_code >= 400:
-                return "unreachable_fallback", {"status_code": resp.status_code, "url": str(resp.url)}
-            soup = BeautifulSoup(resp.text, "lxml")
-            title_tag = soup.find("title")
-            title = title_tag.get_text(strip=True) if title_tag else ""
-            meta_desc_tag = soup.find("meta", attrs={"name": lambda x: x and x.lower() == "description"})
-            meta_desc = meta_desc_tag.get("content", "").strip() if meta_desc_tag else ""
-            viewport_tag = soup.find("meta", attrs={"name": lambda x: x and x.lower() == "viewport"})
-            canonical_tag = soup.find("link", attrs={"rel": lambda x: x and "canonical" in [r.lower() for r in (x if isinstance(x, list) else [x])]})
+        ssl_verified = True
+        try:
+            with httpx.Client(timeout=12.0, follow_redirects=True, headers=headers) as client:
+                resp = client.get(target)
+        except httpx.ConnectError as ssl_exc:
+            if "certificate" in str(ssl_exc).lower() or "ssl" in str(ssl_exc).lower():
+                ssl_verified = False
+                with httpx.Client(timeout=12.0, follow_redirects=True, headers=headers, verify=False) as client:
+                    resp = client.get(target)
+            else:
+                raise
+        if resp.status_code >= 400:
+            return "unreachable_fallback", {"status_code": resp.status_code, "url": str(resp.url)}
+        soup = BeautifulSoup(resp.text, "lxml")
+        title_tag = soup.find("title")
+        title = title_tag.get_text(strip=True) if title_tag else ""
+        meta_desc_tag = soup.find("meta", attrs={"name": lambda x: x and x.lower() == "description"})
+        meta_desc = meta_desc_tag.get("content", "").strip() if meta_desc_tag else ""
+        viewport_tag = soup.find("meta", attrs={"name": lambda x: x and x.lower() == "viewport"})
+        canonical_tag = soup.find("link", attrs={"rel": lambda x: x and "canonical" in [r.lower() for r in (x if isinstance(x, list) else [x])]})
 
-            h1_tags = [h.get_text(" ", strip=True) for h in soup.find_all("h1")]
-            h2_tags = [h.get_text(" ", strip=True) for h in soup.find_all("h2")]
-            imgs = soup.find_all("img")
-            imgs_missing_alt = sum(1 for img in imgs if not img.get("alt") or not str(img.get("alt")).strip())
+        h1_tags = [h.get_text(" ", strip=True) for h in soup.find_all("h1")]
+        h2_tags = [h.get_text(" ", strip=True) for h in soup.find_all("h2")]
+        imgs = soup.find_all("img")
+        imgs_missing_alt = sum(1 for img in imgs if not img.get("alt") or not str(img.get("alt")).strip())
 
-            parsed_domain = urlparse(str(resp.url)).netloc.lower()
-            links = soup.find_all("a", href=True)
-            internal_links = 0
-            external_links = 0
-            for a in links:
-                href = a["href"].strip()
-                if href.startswith("/") or parsed_domain in href.lower():
-                    internal_links += 1
-                elif href.startswith("http"):
-                    external_links += 1
+        parsed_domain = urlparse(str(resp.url)).netloc.lower()
+        links = soup.find_all("a", href=True)
+        internal_links = 0
+        external_links = 0
+        for a in links:
+            href = a["href"].strip()
+            if href.startswith("/") or parsed_domain in href.lower():
+                internal_links += 1
+            elif href.startswith("http"):
+                external_links += 1
 
-            schema_scripts = soup.find_all("script", attrs={"type": "application/ld+json"})
-            schema_text = " ".join(s.get_text(" ", strip=True) for s in schema_scripts)
-            has_local_business_schema = any(
-                term in schema_text.lower()
-                for term in ["localbusiness", "dentist", "restaurant", "healthclub", "medicalclinic", "store", "organization"]
-            )
+        schema_scripts = soup.find_all("script", attrs={"type": "application/ld+json"})
+        schema_text = " ".join(s.get_text(" ", strip=True) for s in schema_scripts)
+        has_local_business_schema = any(
+            term in schema_text.lower()
+            for term in ["localbusiness", "dentist", "restaurant", "healthclub", "medicalclinic", "store", "organization"]
+        )
 
-            body_text = soup.get_text(" ", strip=True)
-            word_count = len(body_text.split())
+        body_text = soup.get_text(" ", strip=True)
+        word_count = len(body_text.split())
 
-            return "live_html", {
-                "final_url": str(resp.url),
-                "status_code": resp.status_code,
-                "is_https": str(resp.url).startswith("https://"),
-                "title": title,
-                "title_length": len(title),
-                "meta_description": meta_desc,
-                "meta_description_length": len(meta_desc),
-                "has_viewport": viewport_tag is not None,
-                "has_canonical": canonical_tag is not None,
-                "h1_count": len(h1_tags),
-                "h1_texts": h1_tags[:3],
-                "h2_count": len(h2_tags),
-                "total_images": len(imgs),
-                "images_missing_alt": imgs_missing_alt,
-                "internal_links": internal_links,
-                "external_links": external_links,
-                "has_schema": len(schema_scripts) > 0,
-                "has_local_business_schema": has_local_business_schema,
-                "word_count": word_count,
-                "body_text_sample": body_text[:4000].lower(),
-            }
+        return "live_html", {
+            "final_url": str(resp.url),
+            "status_code": resp.status_code,
+            "is_https": str(resp.url).startswith("https://"),
+            "ssl_verified": ssl_verified,
+            "title": title,
+            "title_length": len(title),
+            "meta_description": meta_desc,
+            "meta_description_length": len(meta_desc),
+            "has_viewport": viewport_tag is not None,
+            "has_canonical": canonical_tag is not None,
+            "h1_count": len(h1_tags),
+            "h1_texts": h1_tags[:3],
+            "h2_count": len(h2_tags),
+            "total_images": len(imgs),
+            "images_missing_alt": imgs_missing_alt,
+            "internal_links": internal_links,
+            "external_links": external_links,
+            "has_schema": len(schema_scripts) > 0,
+            "has_local_business_schema": has_local_business_schema,
+            "word_count": word_count,
+            "body_text_sample": body_text[:4000].lower(),
+        }
     except Exception as exc:
         return "unreachable_fallback", {"error": str(exc), "url": target}
 
@@ -124,16 +139,29 @@ def run_business_seo_audit(db: Session, business: Business, override_url: str | 
 
         # 1. Technical SEO checks
         tech_points = 0
-        if is_https:
+        ssl_verified = metrics.get("ssl_verified", True)
+        if is_https and ssl_verified:
             tech_points += 25
             findings_data.append({
                 "category": "Technical SEO",
                 "check_name": "HTTPS SSL Security",
                 "status": "pass",
                 "verification_type": "automated_html",
-                "details": "Website resolves over HTTPS encryption.",
+                "details": "Website resolves over HTTPS with a valid SSL certificate chain.",
                 "current_value": metrics.get("final_url", target_url),
                 "recommended_value": "HTTPS enabled",
+                "impact_score": 8,
+            })
+        elif is_https:
+            tech_points += 15
+            findings_data.append({
+                "category": "Technical SEO",
+                "check_name": "HTTPS SSL Security",
+                "status": "warning",
+                "verification_type": "automated_html",
+                "details": "Site responds on HTTPS, but SSL intermediate certificate chain failed verification.",
+                "current_value": metrics.get("final_url", target_url),
+                "recommended_value": "Install full intermediate SSL certificate chain",
                 "impact_score": 8,
             })
         else:

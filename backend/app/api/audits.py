@@ -7,6 +7,7 @@ from app.database.session import get_db
 from app.models.models import Business, SEOAudit, User
 from app.schemas.schemas import AuditRunRequest, SEOAuditOut
 from app.services.audit_service import run_business_seo_audit
+from app.services.geogrid_service import geocode_location
 
 router = APIRouter(prefix="/audits", tags=["SEO Audits"])
 
@@ -46,6 +47,10 @@ def run_audit(
         biz.target_service_areas = payload.target_service_areas
     if payload.primary_keywords:
         biz.primary_keywords = payload.primary_keywords
+    if payload.city or payload.address or payload.state:
+        coords = geocode_location(biz.city, biz.address, biz.state)
+        if coords:
+            biz.latitude, biz.longitude = coords
     db.flush()
 
     override_url = payload.website_url if payload.website_url is not None else None

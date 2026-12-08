@@ -12,6 +12,10 @@ from app.schemas.schemas import (
     BusinessOut,
     BusinessUpdate,
 )
+from app.services.audit_service import run_business_seo_audit
+from app.services.geogrid_service import geocode_location, run_geogrid_scan
+from app.services.keyword_service import generate_hyperlocal_keywords
+from app.services.recommendation_service import generate_action_plan
 
 router = APIRouter(prefix="/businesses", tags=["Businesses"])
 
@@ -37,9 +41,33 @@ def create_business(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    biz = Business(owner_id=current_user.id, **payload.model_dump())
+    data = payload.model_dump()
+    if "latitude" not in payload.model_fields_set and "longitude" not in payload.model_fields_set:
+        coords = geocode_location(payload.city, payload.address, payload.state)
+        if coords:
+            data["latitude"], data["longitude"] = coords
+
+    biz = Business(owner_id=current_user.id, **data)
     db.add(biz)
     db.commit()
+    db.refresh(biz)
+
+    # Bootstrap initial audit, keywords, geo-grid scan, and action plan so all modules have real data
+    run_business_seo_audit(db, biz)
+    areas = list(biz.target_service_areas or []) or [biz.city]
+    seeds = list(biz.primary_keywords or []) or [biz.category]
+    generate_hyperlocal_keywords(
+        db=db,
+        business=biz,
+        category=biz.category,
+        city=biz.city,
+        neighbourhoods=areas,
+        seed_keywords=seeds,
+        use_ai=False,
+    )
+    scan_kw = seeds[0] if seeds else f"best {biz.category.lower()} in {biz.city}"
+    run_geogrid_scan(db=db, business=biz, keyword=scan_kw, radius_km=5.0, grid_size=5)
+    generate_action_plan(db, biz, clear_pending=True)
     db.refresh(biz)
     return biz
 
@@ -64,8 +92,13 @@ def update_business(
     update_data = payload.model_dump(exclude_unset=True)
     if "scoring_weights" in update_data and update_data["scoring_weights"]:
         update_data["scoring_weights"] = update_data["scoring_weights"].model_dump() if hasattr(update_data["scoring_weights"], "model_dump") else update_data["scoring_weights"]
+    location_changed = any(k in update_data for k in ("city", "address", "state"))
     for key, value in update_data.items():
         setattr(biz, key, value)
+    if location_changed and "latitude" not in update_data and "longitude" not in update_data:
+        coords = geocode_location(biz.city, biz.address, biz.state)
+        if coords:
+            biz.latitude, biz.longitude = coords
     db.commit()
     db.refresh(biz)
     return biz
