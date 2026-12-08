@@ -35,8 +35,11 @@ def run_audit(
         biz.category = payload.category
     if payload.address:
         biz.address = payload.address
+    city_changed = bool(payload.city and payload.city.strip().lower() != (biz.city or "").strip().lower())
     if payload.city:
         biz.city = payload.city
+        if city_changed and not payload.state:
+            biz.state = ""
     if payload.state:
         biz.state = payload.state
     if payload.postal_code:

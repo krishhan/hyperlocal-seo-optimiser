@@ -93,8 +93,11 @@ def update_business(
     if "scoring_weights" in update_data and update_data["scoring_weights"]:
         update_data["scoring_weights"] = update_data["scoring_weights"].model_dump() if hasattr(update_data["scoring_weights"], "model_dump") else update_data["scoring_weights"]
     location_changed = any(k in update_data for k in ("city", "address", "state"))
+    city_changed = "city" in update_data and (update_data["city"] or "").strip().lower() != (biz.city or "").strip().lower()
     for key, value in update_data.items():
         setattr(biz, key, value)
+    if city_changed and "state" not in update_data:
+        biz.state = ""
     if location_changed and "latitude" not in update_data and "longitude" not in update_data:
         coords = geocode_location(biz.city, biz.address, biz.state)
         if coords:

@@ -35,13 +35,23 @@ CITY_COORDINATES_FALLBACK = {
 
 
 def geocode_location(city: str, address: str = "", state: str = "") -> Optional[Tuple[float, float]]:
-    """Best-effort OpenStreetMap Nominatim geocoding with built-in city fallback."""
-    parts = [p.strip() for p in [address, city, state] if p and p.strip()]
+    """Best-effort OpenStreetMap Nominatim geocoding with known-city sanity guard."""
+    city_clean = (city or "").strip()
+    city_key = city_clean.lower()
+    fallback_coords = CITY_COORDINATES_FALLBACK.get(city_key)
+    if not fallback_coords:
+        for known, coords in CITY_COORDINATES_FALLBACK.items():
+            if known in city_key or known in (address or "").lower():
+                fallback_coords = coords
+                break
+
     queries = []
-    if parts:
-        queries.append(", ".join(parts))
-    if city and city.strip():
-        queries.append(", ".join([p.strip() for p in [city, state] if p and p.strip()]))
+    if address and address.strip() and city_clean:
+        queries.append(f"{address.strip()}, {city_clean}")
+    if city_clean:
+        queries.append(f"{city_clean}, {state.strip()}" if state and state.strip() else city_clean)
+        if state and state.strip():
+            queries.append(city_clean)
 
     headers = {"User-Agent": "HyperlocalSEOOptimiser/1.0 (+https://www.hyperlocaloptimiser.website)"}
     for query in queries:
@@ -55,17 +65,16 @@ def geocode_location(city: str, address: str = "", state: str = "") -> Optional[
             if resp.status_code == 200:
                 results = resp.json()
                 if results:
-                    return round(float(results[0]["lat"]), 6), round(float(results[0]["lon"]), 6)
+                    lat = round(float(results[0]["lat"]), 6)
+                    lng = round(float(results[0]["lon"]), 6)
+                    # Reject bogus far-away village matches (e.g. stale state causing wrong region)
+                    if fallback_coords and haversine_km(lat, lng, fallback_coords[0], fallback_coords[1]) > 80.0:
+                        continue
+                    return lat, lng
         except Exception:
             continue
 
-    city_key = (city or "").strip().lower()
-    if city_key in CITY_COORDINATES_FALLBACK:
-        return CITY_COORDINATES_FALLBACK[city_key]
-    for known, coords in CITY_COORDINATES_FALLBACK.items():
-        if known in city_key or known in (address or "").lower():
-            return coords
-    return None
+    return fallback_coords
 
 
 class RankProvider(ABC):
