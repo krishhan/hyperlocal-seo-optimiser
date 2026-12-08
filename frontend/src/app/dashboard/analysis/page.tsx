@@ -67,7 +67,7 @@ export default function BusinessAnalysisPage() {
         primary_keywords: primaryKeywords.split(',').map((s) => s.trim()).filter(Boolean),
       })
       setAudit(result)
-      refresh()
+      await refresh()
     } catch (err: any) {
       alert(err.message || 'Audit crawl failed.')
     } finally {

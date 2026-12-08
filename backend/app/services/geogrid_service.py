@@ -8,8 +8,34 @@ from sqlalchemy.orm import Session
 from app.models.models import Business, GeoGridPoint, RankingHistory
 
 
+CITY_COORDINATES_FALLBACK = {
+    "bengaluru": (12.9716, 77.5946),
+    "bangalore": (12.9716, 77.5946),
+    "new delhi": (28.6139, 77.2090),
+    "delhi": (28.6139, 77.2090),
+    "mumbai": (19.0760, 72.8777),
+    "greater noida": (28.4744, 77.5040),
+    "noida": (28.5355, 77.3910),
+    "gurgaon": (28.4595, 77.0266),
+    "gurugram": (28.4595, 77.0266),
+    "hyderabad": (17.3850, 78.4867),
+    "chennai": (13.0827, 80.2707),
+    "pune": (18.5204, 73.8567),
+    "kolkata": (22.5726, 88.3639),
+    "jaipur": (26.9124, 75.7873),
+    "ahmedabad": (23.0225, 72.5714),
+    "chandigarh": (30.7333, 76.7794),
+    "lucknow": (26.8467, 80.9462),
+    "indore": (22.7196, 75.8577),
+    "kochi": (9.9312, 76.2673),
+    "london": (51.5074, -0.1278),
+    "new york": (40.7128, -74.0060),
+    "san francisco": (37.7749, -122.4194),
+}
+
+
 def geocode_location(city: str, address: str = "", state: str = "") -> Optional[Tuple[float, float]]:
-    """Best-effort OpenStreetMap Nominatim geocoding for business city/address."""
+    """Best-effort OpenStreetMap Nominatim geocoding with built-in city fallback."""
     parts = [p.strip() for p in [address, city, state] if p and p.strip()]
     queries = []
     if parts:
@@ -24,7 +50,7 @@ def geocode_location(city: str, address: str = "", state: str = "") -> Optional[
                 "https://nominatim.openstreetmap.org/search",
                 params={"q": query, "format": "json", "limit": 1},
                 headers=headers,
-                timeout=2.5,
+                timeout=4.5,
             )
             if resp.status_code == 200:
                 results = resp.json()
@@ -32,6 +58,13 @@ def geocode_location(city: str, address: str = "", state: str = "") -> Optional[
                     return round(float(results[0]["lat"]), 6), round(float(results[0]["lon"]), 6)
         except Exception:
             continue
+
+    city_key = (city or "").strip().lower()
+    if city_key in CITY_COORDINATES_FALLBACK:
+        return CITY_COORDINATES_FALLBACK[city_key]
+    for known, coords in CITY_COORDINATES_FALLBACK.items():
+        if known in city_key or known in (address or "").lower():
+            return coords
     return None
 
 
@@ -152,8 +185,20 @@ def run_geogrid_scan(
     provider: RankProvider | None = None,
 ) -> RankingHistory:
     rank_provider = provider or SimulatedLocalRankProvider()
-    c_lat = center_lat if center_lat is not None else (business.latitude or 28.4744)
-    c_lng = center_lng if center_lng is not None else (business.longitude or 77.5040)
+    if center_lat is not None and center_lng is not None:
+        c_lat, c_lng = center_lat, center_lng
+    else:
+        # If business still holds default Greater Noida coordinates despite being in another city, geocode it
+        is_default_noida = (
+            abs((business.latitude or 0) - 28.4744) < 0.02
+            and abs((business.longitude or 0) - 77.5040) < 0.02
+        )
+        if is_default_noida and "noida" not in (business.city or "").lower():
+            coords = geocode_location(business.city, business.address, business.state)
+            if coords:
+                business.latitude, business.longitude = coords
+        c_lat = business.latitude or 28.4744
+        c_lng = business.longitude or 77.5040
 
     # Approximate degree deltas per km
     lat_deg_per_km = 1.0 / 111.32

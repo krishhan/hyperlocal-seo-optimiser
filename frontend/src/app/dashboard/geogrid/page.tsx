@@ -57,8 +57,6 @@ export default function GeoGridPage() {
         keyword: keyword.trim(),
         radius_km: Number(radiusKm),
         grid_size: Number(gridSize),
-        center_lat: activeBusiness.latitude,
-        center_lng: activeBusiness.longitude,
       })
       setCurrentRun(result)
       if (result.points?.length > 0) {
